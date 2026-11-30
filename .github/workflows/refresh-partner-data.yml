@@ -23,7 +23,6 @@ jobs:
       matrix:
         partner:
           - MAAN
-          - ACTED
           - BLDA
           - NRC
           - PHC
@@ -80,7 +79,6 @@ jobs:
       - name: Prepare partner download pages
         run: |
           mkdir -p public/maan
-          mkdir -p public/acted
           mkdir -p public/blda
           mkdir -p public/nrc
           mkdir -p public/phc
@@ -89,7 +87,6 @@ jobs:
           mkdir -p public/aiocp
 
           cp workbooks/partner-MAAN/MAAN_Partner_Data.xlsx public/maan/
-          cp workbooks/partner-ACTED/ACTED_Partner_Data.xlsx public/acted/
           cp workbooks/partner-BLDA/BLDA_Partner_Data.xlsx public/blda/
           cp workbooks/partner-NRC/NRC_Partner_Data.xlsx public/nrc/
           cp workbooks/partner-PHC/PHC_Partner_Data.xlsx public/phc/
@@ -207,7 +204,6 @@ jobs:
           }
 
           create_page "MAAN" "maan" "MAAN_Partner_Data.xlsx"
-          create_page "ACTED" "acted" "ACTED_Partner_Data.xlsx"
           create_page "BLDA" "blda" "BLDA_Partner_Data.xlsx"
           create_page "NRC" "nrc" "NRC_Partner_Data.xlsx"
           create_page "PHC" "phc" "PHC_Partner_Data.xlsx"
