@@ -25,27 +25,20 @@ REFERRAL_SAFE_COLUMNS = [
     "Site Name",
     "Case ID",
     "Url",
-    "Submission Date (on Zite metada)",
-    "Date Submitted",
-    "Case Status",
+    "Submission Date",
+    "Referral Date",
     "Last reviewed date",
-    "Referring Agency",
+    "Agency starting referral",
     "Cluster/Sector",
-    "Cluster/Sector of Referral",
-    "Service (including other)",
-    "Service",
-    "Target Group",
-    "Agency providing services",
-    "Date of service provision",
-    "Has referral been closed?",
-    "Resolution of referral",
+    "Category of Service",
+    "Partner Agency",
+    "Date of Resolution or Closure",
+    "Service Delivered yet?",
+    "Was Service Delivered",
     "Agency that resolved it",
-    "Type of Agency",
-    "Resolution Agency Final",
-    "Date of Resolution",
     "Site Type",
     "Site Status",
-    "Region",
+    "Region Name",
 ]
 
 
@@ -224,7 +217,7 @@ def filter_partner_data(
         require_columns(referrals, ["Site ID", "Referral Type"], "Referrals")
         referrals["Site ID"] = normalise_site_id(referrals["Site ID"])
 
-        referral_agency_column = "Referring Agency"
+        referral_agency_column = "Agency starting referral"
         require_columns(
             referrals,
             ["Site ID", "Referral Type", referral_agency_column],
@@ -247,12 +240,23 @@ def filter_partner_data(
         ]
         referrals = referrals[safe_columns]
 
-        # Make Referral Type the left-most field for quick Excel filtering.
-        referrals = referrals.sort_values(
-            [column for column in ["Referral Type", "Date Submitted", "Site ID"] if column in referrals.columns],
-            ascending=[True, False, True][:len([column for column in ["Referral Type", "Date Submitted", "Site ID"] if column in referrals.columns])],
-            na_position="last",
-        )
+        # Sort referrals by type, newest referral date, and Site ID.
+sort_order = {
+    "Referral Type": True,
+    "Referral Date": False,
+    "Site ID": True,
+}
+
+sort_columns = [
+    column for column in sort_order
+    if column in referrals.columns
+]
+
+referrals = referrals.sort_values(
+    by=sort_columns,
+    ascending=[sort_order[column] for column in sort_columns],
+    na_position="last",
+)
 
     sheets = {
         "Site List": standardise_dates(partner_sites.reset_index(drop=True)),
