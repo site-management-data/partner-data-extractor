@@ -212,19 +212,21 @@ def filter_partner_data(
 
     partner_sites = partner_sites.drop(columns=SITE_COLUMNS_TO_REMOVE, errors="ignore")
 
+       
     referrals = raw.get("referrals", pd.DataFrame()).copy()
-    if settings.include_referrals and not referrals.empty:
-        require_columns(referrals, ["Site ID", "Referral Type"], "Referrals")
-        referrals["Site ID"] = normalise_site_id(referrals["Site ID"])
 
+    if settings.include_referrals and not referrals.empty:
         referral_agency_column = "Agency starting referral"
+
         require_columns(
             referrals,
             ["Site ID", "Referral Type", referral_agency_column],
             "Referrals",
         )
 
-        # Include only referrals submitted/referred by the partner.
+        referrals["Site ID"] = normalise_site_id(referrals["Site ID"])
+
+        # Include only referrals submitted by the partner.
         referrals = referrals[
             _partner_match(
                 referrals[referral_agency_column],
@@ -232,31 +234,50 @@ def filter_partner_data(
             )
         ].copy()
 
-        # Keep only explicitly approved operational fields. Household names, IDs,
-        # phone numbers, dates of birth, marital details, demographic breakdowns,
-        # consent/user fields, comments and free-text narratives are excluded.
-        safe_columns = [
-            column for column in REFERRAL_SAFE_COLUMNS if column in referrals.columns
+        # Warn if approved columns are missing.
+        missing_columns = [
+            column for column in REFERRAL_SAFE_COLUMNS
+            if column not in referrals.columns
         ]
+
+        if missing_columns:
+            print(
+                "WARNING: Approved referral columns missing from API: "
+                + ", ".join(missing_columns)
+            )
+
+        # Keep only approved operational fields.
+        safe_columns = [
+            column for column in dict.fromkeys(REFERRAL_SAFE_COLUMNS)
+            if column in referrals.columns
+        ]
+
         referrals = referrals[safe_columns]
 
-        # Sort referrals by type, newest referral date, and Site ID.
-sort_order = {
-    "Referral Type": True,
-    "Referral Date": False,
-    "Site ID": True,
-}
+        # Convert referral date before sorting.
+        if "Referral Date" in referrals.columns:
+            referrals["Referral Date"] = pd.to_datetime(
+                referrals["Referral Date"],
+                errors="coerce",
+            )
 
-sort_columns = [
-    column for column in sort_order
-    if column in referrals.columns
-]
+        # Sort by referral type, newest referral date and Site ID.
+        sort_order = {
+            "Referral Type": True,
+            "Referral Date": False,
+            "Site ID": True,
+        }
 
-referrals = referrals.sort_values(
-    by=sort_columns,
-    ascending=[sort_order[column] for column in sort_columns],
-    na_position="last",
-)
+        sort_columns = [
+            column for column in sort_order
+            if column in referrals.columns
+        ]
+
+        referrals = referrals.sort_values(
+            by=sort_columns,
+            ascending=[sort_order[column] for column in sort_columns],
+            na_position="last",
+        )
 
     sheets = {
         "Site List": standardise_dates(partner_sites.reset_index(drop=True)),
@@ -265,8 +286,11 @@ referrals = referrals.sort_values(
         "Activity Summary": create_activity_summary(activities),
         "Service Map": standardise_dates(contacts.reset_index(drop=True)),
     }
+
     if settings.include_referrals:
         sheets["Referrals"] = standardise_dates(referrals.reset_index(drop=True))
+
     if settings.include_alerts:
         sheets["Site Alerts"] = standardise_dates(alerts.reset_index(drop=True))
+
     return sheets
