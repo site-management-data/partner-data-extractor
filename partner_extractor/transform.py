@@ -7,7 +7,33 @@ import pandas as pd
 from .config import Settings
 
 
-SITE_COLUMNS_TO_REMOVE = ["region_3_name", "region_3_id", "geometry"]
+# Explicit Site List allow-list, in the original workbook column order.
+# Retain legacy SADD labels as requested; source labels differ at age 60.
+SITE_COLUMN_MAPPING = {
+    'Site ID': 'Site ID',
+    'Site Name': 'Site Name',
+    'Url': 'Url',
+    'Governorate': 'region_1_name',
+    'Region Information/First Level Region ID': 'region_1_id',
+    'Neighborhood': 'region_2_name',
+    'Region Information/Second Level Region ID': 'region_2_id',
+    'Managing Agency': 'site_type',
+    'Site Status': 'site_status',
+    'Site Name (ar)': 'site_name_arb',
+    'Implementing Partner': 'site_agency',
+    'Site demographics/Number of MALES of age between 0 - 5 years': 'm_0_5',
+    'Site demographics/Number of FEMALES of age between 0 - 5 years': 'f_0_5',
+    'Site demographics/Number of MALES of age between 6 - 17 years': 'm_6_17',
+    'Site demographics/Number of FEMALES of age between 6 - 17 years': 'f_6_17',
+    'Site demographics/Number of MALES of age between 18 - 60 years': 'm_18_59',
+    'Site demographics/Number of FEMALES of age between 18 - 60 years': 'f_18_59',
+    'Site demographics/Number of MALES of age above 60 years': 'm_60',
+    'Site demographics/Number of FEMALES of age above 60 years': 'f_60',
+    'Site demographics/total_population': 'population',
+    'Site demographics/Please review the below information/Estimated number of households currently accommodated in the site (total population divided by 5 is ${est_hh_existing})': 'household',
+    'Displacement Type': 'site_typology',
+    'Site Information/Location': 'Site Location',
+}
 ACTIVITY_COLUMNS_TO_REMOVE = [
     "Location",
     "Submission date (reformatted)",
@@ -137,19 +163,32 @@ def filter_partner_data(
     raw: Mapping[str, pd.DataFrame], settings: Settings
 ) -> dict[str, pd.DataFrame]:
     sites = raw["sites"].copy()
-    require_columns(sites, ["Site ID", "site_agency", "site_type"], "Site list")
+    # Normalise whitespace in API headers, including line breaks.
+    sites.columns = [" ".join(str(column).split()) for column in sites.columns]
+    if sites.columns.duplicated().any():
+        raise ValueError("Site list contains duplicate column names after normalisation.")
+    require_columns(sites, [*SITE_COLUMN_MAPPING, "Interview Date"], "Site list")
     sites["Site ID"] = normalise_site_id(sites["Site ID"])
+    sites = sites[sites["Site ID"].notna() & sites["Site ID"].ne("")].copy()
 
-    # Inclusive rule: retain a site when either coding field identifies the partner.
+    # Select the latest record before filtering by partner, so historical
+    # partner assignments cannot bring a reassigned site into the extract.
+    sites["_interview_date"] = pd.to_datetime(
+        sites["Interview Date"], errors="coerce", format="mixed", utc=True
+    )
+    sites = sites.sort_values("_interview_date", kind="stable", na_position="first")
+    sites = sites.drop_duplicates(subset=["Site ID"], keep="last")
+    sites = sites[list(SITE_COLUMN_MAPPING)].rename(columns=SITE_COLUMN_MAPPING)
+
+    # Inclusive rule: managing agency OR implementing partner.
     agency_match = _partner_match(sites["site_agency"], settings.partner_name)
     type_match = _partner_match(sites["site_type"], settings.partner_name)
     partner_sites = sites[agency_match | type_match].copy()
-    partner_sites = partner_sites.drop_duplicates(subset=["Site ID"], keep="last")
     site_ids = set(partner_sites["Site ID"].dropna())
 
     if not site_ids:
         raise ValueError(
-            f"No sites found for {settings.partner_name!r} using site_agency or site_type."
+            f"No sites found for {settings.partner_name!r} using Managing Agency or Implementing Partner."
         )
 
     activities = raw["activities"].copy()
@@ -199,20 +238,9 @@ def filter_partner_data(
             )
         ].copy()
 
-        # Site Location belongs on Site List, not on the alert output sheet.
-        if ALERT_LOCATION_COLUMN in alerts.columns:
-            site_locations = (
-                alerts[["Site ID", ALERT_LOCATION_COLUMN]]
-                .dropna(subset=[ALERT_LOCATION_COLUMN])
-                .drop_duplicates(subset=["Site ID"], keep="last")
-                .rename(columns={ALERT_LOCATION_COLUMN: "Site Location"})
-            )
-            partner_sites = partner_sites.merge(site_locations, on="Site ID", how="left")
-            alerts = alerts.drop(columns=[ALERT_LOCATION_COLUMN])
+    # Location now comes directly from the Site List API.
+    alerts = alerts.drop(columns=[ALERT_LOCATION_COLUMN], errors="ignore")
 
-    partner_sites = partner_sites.drop(columns=SITE_COLUMNS_TO_REMOVE, errors="ignore")
-
-       
     referrals = raw.get("referrals", pd.DataFrame()).copy()
 
     if settings.include_referrals and not referrals.empty:
