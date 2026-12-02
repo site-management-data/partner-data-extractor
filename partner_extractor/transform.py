@@ -32,8 +32,7 @@ SITE_COLUMN_MAPPING = {
     'Site demographics/total_population': 'population',
     'Site demographics/Please review the below information/Estimated number of households currently accommodated in the site (total population divided by 5 is ${est_hh_existing})': 'household',
     'Displacement Type': 'site_typology',
-    'Site Information/Location': 'Site Location',
-}
+    }
 ACTIVITY_COLUMNS_TO_REMOVE = [
     "Location",
     "Submission date (reformatted)",
