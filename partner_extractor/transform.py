@@ -51,7 +51,7 @@ REFERRAL_SAFE_COLUMNS = [
     "Case ID",
     "Url",
     "Submission Date",
-    "Referral Date",
+    "Enter the date that the referral is being made",
     "Last reviewed date",
     "Agency starting referral",
     "Cluster/Sector",
